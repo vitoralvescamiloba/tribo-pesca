@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Tribo Pesca</title>
+<style>body{font-family:system-ui,sans-serif;background:#0B2545;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#7FB7E6}</style>
+<script>
+  // GitHub Pages mostra esta página para endereços que não existem.
+  // Descobre a pasta do site (ex.: /tribo-pesca/) e volta para o início, mantendo o #/rota.
+  var m = location.pathname.match(/^\/[^/]+\//);
+  var go = function (base) { location.replace(base + location.hash); };
+  if (!m) go('/');
+  else fetch(m[0] + 'manifest.webmanifest', { method: 'HEAD' }).then(function (r) { go(r.ok ? m[0] : '/'); }, function () { go('/'); });
+</script>
+</head>
+<body><p>Abrindo a Tribo Pesca… <a href="./">Toque aqui se não abrir</a></p></body>
+</html>
