@@ -105,7 +105,7 @@ const DIRS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
 export const windDir = (d) => DIRS[Math.round((d % 360) / 45) % 8];
 export function wmo(code, precip) {
   // precip = chuva medida pelo modelo na última hora (mm). Se o código diz chuva mas não há chuva agora, não afirmamos que está chovendo.
-  const dry = typeof precip === 'number' && precip <= 0;
+  const dry = typeof precip === 'number' && precip < 0.1; // abaixo de 0,1 mm/h é traço: ninguém sente
   if (code === 0) return 'Céu limpo';
   if (code <= 2) return 'Parcialmente nublado';
   if (code === 3) return 'Nublado';
