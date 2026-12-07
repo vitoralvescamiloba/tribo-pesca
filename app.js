@@ -27,12 +27,21 @@ async function boot() {
     main.innerHTML = `<div class="wrap" style="padding-top:40px"><div class="card pad"><h2>Falta configurar o Supabase</h2><p>Edite o arquivo <b>config.js</b> no GitHub e cole a <b>Project URL</b> e a <b>anon public key</b> do seu projeto Supabase. Depois recarregue esta página.</p><p class="muted">O passo a passo está no LEIA-ME.</p></div></div>`;
     return;
   }
-  api.onAuth(async (ev, s) => {
+  // IMPORTANTE: dentro deste callback o supabase-js mantém um bloqueio interno. Chamar o Supabase
+  // aqui (loadMe) e esperar a resposta trava o app para sempre. Por isso o trabalho é adiado.
+  api.onAuth((ev, s) => {
+    if (ev === 'INITIAL_SESSION') return; // a sessão inicial é lida logo abaixo
     if (ev === 'PASSWORD_RECOVERY') S.recovery = true;
     const changed = (s?.user.id || null) !== S.uid;
     S.session = s; S.uid = s?.user.id || null;
-    if (changed) { await loadMe(); route(); }
+    if (changed || ev === 'PASSWORD_RECOVERY') setTimeout(async () => { await loadMe(); route(); }, 0);
   });
+  // Rede de segurança: se algo travar, mostra uma saída em vez de ficar na tela de abertura.
+  setTimeout(() => {
+    if (!main.querySelector('.splash')) return;
+    main.innerHTML = `<div class="wrap" style="padding-top:40px"><div class="card pad"><h2>Não foi possível abrir</h2><p class="muted">Confira a internet e tente de novo.</p><button class="btn full" type="button" id="rl2">Recarregar</button></div></div>`;
+    $('#rl2').addEventListener('click', () => location.reload());
+  }, 12000);
   S.session = await api.getSession().catch(() => null);
   S.uid = S.session?.user.id || null;
   await loadMe();
