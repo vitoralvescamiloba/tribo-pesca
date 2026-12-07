@@ -227,6 +227,12 @@ export async function createCompetition(row) { return unwrap(await sb.from('comp
 export const getCompetition = async (id) => unwrap(await sb.from('competitions').select('*, species:species(common_name)').eq('id', id).maybeSingle());
 export async function deleteCompetition(id) { unwrap(await sb.from('competitions').delete().eq('id', id)); }
 export const competitionRanking = (id) => rpc('competition_ranking', { p_competition: id });
+// Conquistas ganhas cuja animação ainda não foi mostrada (concedidas pelo servidor).
+export async function pendingAchievements(uid) {
+  const r = await sb.from('user_achievements').select('achievement_id, earned_at, achievements(id, title, description, icon, tier, points, secret, category)').eq('user_id', uid).is('notified_at', null).order('earned_at');
+  return unwrap(r).map((u) => u.achievements).filter(Boolean);
+}
+export async function markNotified(ids) { unwrap(await sb.rpc('mark_achievements_notified', { p_ids: ids })); }
 export async function achievements(uid) {
   const [all, mine] = await Promise.all([sb.from('achievements').select('*').order('sort_order'), sb.from('user_achievements').select('achievement_id, earned_at').eq('user_id', uid)]);
   return { all: unwrap(all), earned: Object.fromEntries(unwrap(mine).map((u) => [u.achievement_id, u.earned_at])) };

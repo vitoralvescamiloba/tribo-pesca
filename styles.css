@@ -99,3 +99,69 @@ button,input,select,textarea{font:inherit;color:inherit}
 .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1100;background:var(--navy);color:#fff;padding:11px 16px;border-radius:12px;font-weight:600;max-width:92vw;box-shadow:0 6px 18px rgba(7,26,51,.25)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .right{text-align:right}
+/* ---------- Animação de conquista ---------- */
+/* Estado final é o padrão; as animações só partem do estado escondido. Assim, com
+   "reduzir movimento" (que desliga animações), tudo aparece imediatamente e legível. */
+html.cel-lock{overflow:hidden}
+.cel{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px}
+.cel-bg{position:absolute;inset:0;background:rgba(4,14,30,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:celFade .35s ease-out both}
+.cel-card{position:relative;width:min(360px,100%);background:var(--card);color:var(--ink);border-radius:24px;padding:26px 22px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden;animation:celCard .5s cubic-bezier(.2,1.2,.3,1) both}
+.cel-stage{position:relative;height:150px;display:grid;place-items:center;margin:-4px 0 6px}
+.cel-badge{position:relative;z-index:2;width:96px;height:96px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 8px 24px rgba(7,26,51,.25),inset 0 2px 0 rgba(255,255,255,.35);animation:celPop .7s cubic-bezier(.17,1.4,.4,1) .1s both}
+.cel-badge.t-bronze{background:linear-gradient(145deg,#D9B27C,#9C7340)}
+.cel-badge.t-silver{background:linear-gradient(145deg,#D7E0EA,#7D8EA3)}
+.cel-badge.t-gold{background:linear-gradient(145deg,#F2D774,#B88A12)}
+.cel-badge::after{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);background-size:250% 100%;background-position:120% 0;animation:celShine 1.1s ease-in-out .7s both}
+.cel-glow{position:absolute;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(201,162,39,.45),rgba(127,183,230,.18) 45%,transparent 70%);animation:celGlow 2.4s ease-in-out .2s infinite alternate}
+.cel-ring{position:absolute;width:96px;height:96px;border-radius:50%;border:2px solid var(--gold);opacity:0;animation:celRing .9s ease-out .25s both}
+.cel-parts{position:absolute;inset:0;pointer-events:none}
+.cel-conf{position:absolute;left:50%;top:50%;width:7px;height:11px;margin:-5px 0 0 -3px;border-radius:2px;background:var(--c);opacity:0;animation:celConf 1.1s cubic-bezier(.15,.7,.3,1) var(--del) both}
+.cel-kicker{margin:4px 0 2px;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--goldink);animation:celUp .45s ease-out .35s both}
+.cel-title{margin:0;font-size:24px;line-height:1.15;animation:celUp .45s ease-out .45s both}
+.cel-desc{margin:8px 0 0;color:var(--muted);font-size:14px;animation:celUp .45s ease-out .55s both}
+.cel-pts{display:inline-block;margin:14px 0 16px;padding:6px 14px;border-radius:999px;background:var(--goldsoft);color:var(--goldink);font-weight:800;font-size:15px;animation:celUp .45s ease-out .65s both}
+.cel-pts b{font-variant-numeric:tabular-nums}
+.cel-btn{width:100%;animation:celUp .45s ease-out .8s both}
+.cel-out .cel-card{animation:celCardOut .22s ease-in both}.cel-out .cel-bg{animation:celFadeOut .22s ease-in both}
+/* Lendária */
+.cel-legend .cel-bg{background:radial-gradient(ellipse at 50% 42%,rgba(90,62,0,.55),rgba(3,8,18,.94) 62%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);animation-duration:.9s}
+.cel-legend .cel-card{background:linear-gradient(180deg,#14100A,#0A0D16 70%);color:#FFF7DD;border:1px solid rgba(242,201,76,.45);box-shadow:0 0 0 1px rgba(242,201,76,.15),0 30px 80px rgba(0,0,0,.6),0 0 60px rgba(242,201,76,.18);animation:celCard .9s cubic-bezier(.2,1,.3,1) .1s both}
+.cel-legend .cel-stage{height:200px}
+.cel-legend .cel-badge{width:124px;height:124px;background:radial-gradient(circle at 35% 30%,#3A2C08,#120D02);border:2px solid #F2C94C;box-shadow:0 0 0 6px rgba(242,201,76,.12),0 0 40px rgba(242,201,76,.55),inset 0 0 24px rgba(242,201,76,.25);animation:celLegendPop 1.3s cubic-bezier(.2,1.3,.35,1) .5s both}
+.cel-legend .cel-badge svg{width:86px;height:86px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
+.cel-legend .cel-badge::after{animation:celShine 1.6s ease-in-out 1.7s both}
+.cel-legend .cel-glow{width:240px;height:240px;background:radial-gradient(circle,rgba(255,226,130,.75),rgba(242,201,76,.28) 40%,transparent 70%);animation:celLight 1.4s ease-out .3s both,celGlow 3s ease-in-out 1.7s infinite alternate}
+.cel-legend .cel-ring{width:124px;height:124px;border-color:#F2C94C;animation:celRing 1.4s ease-out .9s both}
+.cel-rays{position:absolute;width:420px;height:420px;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(255,221,120,.22) 0deg 6deg,transparent 6deg 22deg);-webkit-mask:radial-gradient(circle,#000 15%,transparent 62%);mask:radial-gradient(circle,#000 15%,transparent 62%);animation:celRaysIn 1.4s ease-out .3s both,celSpin 26s linear 1.7s infinite}
+.cel-ember{position:absolute;left:50%;bottom:10px;width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle,#FFF4C2,#F2C94C 55%,rgba(242,201,76,0) 70%);opacity:0;animation:celEmber var(--d) ease-out var(--del) infinite}
+.cel-legend .cel-kicker{color:#F2C94C;animation-delay:1.4s;animation-duration:.6s}
+.cel-legend .cel-title{font-size:30px;background:linear-gradient(90deg,#B8860B,#FFF4C2 30%,#F2C94C 50%,#FFF4C2 70%,#B8860B);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:celUp .7s ease-out 1.6s both,celGold 3.5s linear 2.3s infinite}
+.cel-legend .cel-desc{color:#EADFB8;font-size:16px;font-weight:600;animation-delay:2s;animation-duration:.7s}
+.cel-legend .cel-pts{font-size:22px;padding:10px 22px;background:linear-gradient(180deg,#F7DC7A,#C9971C);color:#2A1E00;box-shadow:0 0 24px rgba(242,201,76,.45);animation:celPts .8s cubic-bezier(.2,1.5,.4,1) 2.3s both}
+.cel-legend .cel-btn{background:linear-gradient(180deg,#F2C94C,#B8860B);border-color:#B8860B;color:#1A1200;animation-delay:3s;animation-duration:.6s}
+@keyframes celFade{from{opacity:0}}@keyframes celFadeOut{to{opacity:0}}
+@keyframes celCard{from{opacity:0;transform:translateY(24px) scale(.92)}}
+@keyframes celCardOut{to{opacity:0;transform:scale(.96)}}
+@keyframes celPop{0%{opacity:0;transform:scale(.2) rotate(-25deg)}70%{transform:scale(1.08) rotate(4deg)}}
+@keyframes celLegendPop{0%{opacity:0;transform:scale(.3);filter:blur(8px) brightness(2)}60%{filter:blur(0) brightness(1.4)}80%{transform:scale(1.06)}}
+@keyframes celShine{from{background-position:120% 0}to{background-position:-120% 0}}
+@keyframes celGlow{from{transform:scale(.92);opacity:.75}to{transform:scale(1.06);opacity:1}}
+@keyframes celLight{from{opacity:0;transform:scale(.2)}}
+@keyframes celRing{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.9)}}
+@keyframes celConf{0%{opacity:1;transform:translate(0,0) rotate(0) scale(.6)}75%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 40px)) rotate(var(--r)) scale(1)}}
+@keyframes celUp{from{opacity:0;transform:translateY(10px)}}
+@keyframes celRaysIn{from{opacity:0;transform:scale(.4) rotate(-30deg)}}
+@keyframes celSpin{to{transform:rotate(360deg)}}
+@keyframes celEmber{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(var(--x),-190px) scale(1.1)}}
+@keyframes celGold{to{background-position:-200% center}}
+@keyframes celPts{0%{opacity:0;transform:scale(.4)}60%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){.cel-parts,.cel-rays,.cel-ring{display:none}.cel-legend .cel-title{color:#F2C94C;background:none}}
+/* Pontos e Lenda nas telas */
+.ptsbox{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;margin-bottom:14px}
+.ptsbox b{font-size:26px;color:var(--goldink);font-variant-numeric:tabular-nums}
+.medal{position:relative}.ach+.ach{margin-top:12px}
+.medal .pt{position:absolute;top:12px;right:12px;padding:1px 7px;border-radius:999px;background:var(--goldsoft);color:var(--goldink);font-size:11px;font-weight:800}
+.medal.legend{grid-column:1/-1;background:linear-gradient(135deg,#1A1408,#0A0D16);border:1px solid #C9A227;color:#FFF7DD;box-shadow:0 0 22px rgba(242,201,76,.18)}
+.medal.legend .ic{width:56px;height:56px;border-color:#F2C94C;background:radial-gradient(circle at 35% 30%,#3A2C08,#120D02)}
+.medal.legend b{color:#F2C94C;font-size:18px}.medal.legend p{color:#EADFB8}.medal.legend small{color:#F2C94C}
+.legendtag{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 12px;border-radius:999px;background:linear-gradient(180deg,#F7DC7A,#C9971C);color:#2A1E00;font-size:13px;font-weight:800}

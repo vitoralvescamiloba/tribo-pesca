@@ -1,6 +1,7 @@
 // Tribo Pesca — aplicativo web (rotas, telas e formulários)
 import * as api from './api.js';
 import * as Q from './offline.js';
+import { celebrate } from './celebrate.js';
 import { $, $$, esc, kg, cm, fdate, fdt, ago, localInput, localDate, parseNum, norm, greeting, USERNAME_RE, EMAIL_RE, friendly, toast, sheet, closeSheet, confirmBox, hydrate, img, photoInputs, bindPhotos, fish, empty, loading, errBox, parseCoords, myPosition, windDir, wmo } from './ui.js';
 
 const userErr = (m) => Object.assign(new Error(m), { user: true });
@@ -55,6 +56,25 @@ async function loadMe() {
   try { [S.profile, S.groups] = await Promise.all([api.getProfile(S.uid), api.myGroups(S.uid)]); } catch { /* offline */ }
   await refreshQueue();
   syncQueue(false);
+  checkAchievements();
+}
+// Mostra a animação das conquistas novas. Quem concede é o servidor; aqui só lemos as
+// que ainda não foram vistas, marcamos como vistas (no banco e no aparelho) e animamos.
+let achChecking = null;
+function checkAchievements() {
+  if (!S.uid || !navigator.onLine) return Promise.resolve();
+  return (achChecking ??= (async () => {
+    const uid = S.uid, key = 'tp.cel.' + uid;
+    try {
+      let prev = []; try { prev = JSON.parse(store.get(key) || '[]'); } catch { /* ignora */ }
+      const seen = new Set(prev);
+      const fresh = (await api.pendingAchievements(uid)).filter((a) => !seen.has(a.id));
+      if (!fresh.length || uid !== S.uid) return;
+      fresh.forEach((a) => seen.add(a.id)); store.set(key, JSON.stringify([...seen]));
+      api.markNotified(fresh.map((a) => a.id)).catch(() => {});
+      celebrate(fresh.map((a) => ({ ...a, iconSvg: ICONS[a.icon] || ICONS.star })));
+    } catch { /* sem conexão: tenta na próxima vez */ } finally { achChecking = null; }
+  })());
 }
 async function refreshQueue() { S.pending = S.uid ? await Q.list(S.uid).catch(() => []) : []; const b = $('#navBadge'); if (b) { b.hidden = !S.pending.length; b.textContent = S.pending.length; } }
 async function syncQueue(notify) {
@@ -63,6 +83,7 @@ async function syncQueue(notify) {
   const sent = await Q.sync(S.uid, friendly).catch(() => 0);
   await refreshQueue();
   if (sent && notify) toast(`${sent} ${sent === 1 ? 'captura enviada' : 'capturas enviadas'}.`);
+  if (sent) checkAchievements();
   if (sent && ['', 'capturas', 'inicio'].includes(parts()[0] || '')) route();
 }
 
@@ -647,9 +668,11 @@ function spotForm(s, pos) {
 
 // ---------- Perfil, conquistas, equipamentos, espécies ----------
 async function viewProfile() {
-  S.profile = await api.getProfile(S.uid).catch(() => S.profile);
+  const [prof, ach] = await Promise.all([api.getProfile(S.uid).catch(() => S.profile), api.achievements(S.uid).catch(() => null)]);
+  S.profile = prof;
   const p = S.profile || {};
-  main.innerHTML = page('Perfil', `<div class="card pad center">${avatar(p, 88)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">@${esc(p.username)} · ${esc(S.session?.user.email)}</p>${p.bio ? `<p class="pre">${esc(p.bio)}</p>` : ''}<button class="btn sec sm" type="button" id="ed">Editar perfil</button></div>
+  const pts = ach ? totalPoints(ach.all, ach.earned) : null, legend = !!ach?.earned.immortal_legend;
+  main.innerHTML = page('Perfil', `<div class="card pad center">${avatar(p, 88)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">@${esc(p.username)} · ${esc(S.session?.user.email)}</p>${legend ? `<span class="legendtag"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS.crown}</svg>Lenda Imortal</span>` : ''}${pts !== null ? `<p class="muted" style="margin:8px 0"><b style="color:var(--goldink)">${pts}</b> pontos de conquistas</p>` : ''}${p.bio ? `<p class="pre">${esc(p.bio)}</p>` : ''}<button class="btn sec sm" type="button" id="ed">Editar perfil</button></div>
     <div class="list" style="margin-top:16px"><a class="li" href="#/conquistas"><span class="grow"><b>Conquistas</b><span class="muted db">Medalhas da sua trajetória</span></span>›</a><a class="li" href="#/equipamentos"><span class="grow"><b>Meus equipamentos</b><span class="muted db">Varas, carretilhas, iscas…</span></span>›</a><a class="li" href="#/especies"><span class="grow"><b>Catálogo de espécies</b><span class="muted db">Peixes brasileiros</span></span>›</a><a class="li" href="#/mapa"><span class="grow"><b>Meus pontos de pesca</b></span>›</a></div>
     <div class="list" style="margin-top:16px"><button class="li" type="button" id="pw"><span class="grow">Alterar senha</span>›</button><button class="li" type="button" id="out"><span class="grow">Sair</span>›</button><button class="li red" type="button" id="dl"><span class="grow">Excluir minha conta</span>›</button></div>
     <p class="center muted sm" style="margin-top:24px">Tribo Pesca · versão 1.0</p>`);
@@ -675,17 +698,22 @@ async function viewUser(id) {
   if (id === S.uid) return viewProfile();
   const [p, list, ach] = await Promise.all([api.getProfile(id), api.myCatches(id, 30), api.achievements(id)]);
   if (!p) { main.innerHTML = page('Perfil', errBox('Perfil indisponível.'), { back: '#/grupos' }); return; }
-  const got = ach.all.filter((a) => ach.earned[a.id]);
-  main.innerHTML = page('@' + p.username, `<div class="card pad center">${avatar(p, 80)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">Na Tribo Pesca desde ${esc(fdate(p.created_at))}</p>${p.bio ? `<p class="pre">${esc(p.bio)}</p>` : ''}</div>
+  const got = ach.all.filter((a) => ach.earned[a.id]).sort((x, y) => (y.id === 'immortal_legend') - (x.id === 'immortal_legend'));
+  main.innerHTML = page('@' + p.username, `<div class="card pad center">${avatar(p, 80)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">Na Tribo Pesca desde ${esc(fdate(p.created_at))}</p>${ach.earned.immortal_legend ? `<span class="legendtag"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS.crown}</svg>Lenda Imortal</span>` : ''}<p class="muted" style="margin:8px 0"><b style="color:var(--goldink)">${totalPoints(ach.all, ach.earned)}</b> pontos de conquistas</p>${p.bio ? `<p class="pre">${esc(p.bio)}</p>` : ''}</div>
     ${got.length ? `<div class="h2"><h2>Conquistas (${got.length})</h2></div>${medals(got, ach.earned)}` : ''}
     <div class="h2"><h2>Capturas compartilhadas</h2></div>${list.length ? list.map((c) => catchCard(c)).join('') : empty('Nenhuma captura visível')}`, { back: '#/' });
 }
-const TIER = { bronze: '#B08D57', silver: '#8A99AB', gold: '#C9A227' };
-const ICONS = { fish: '<path d="M3 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/>', star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', award: '<circle cx="12" cy="9" r="5"/><path d="M8.5 13l-2 8 5.5-3 5.5 3-2-8"/>', 'map-pin': '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', 'trending-up': '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>' };
-const medals = (list, earned) => `<div class="ach">${list.map((a) => { const at = earned[a.id]; return `<div class="medal ${at ? 'got' : ''}"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${at ? TIER[a.tier] : 'currentColor'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[a.icon] || ICONS.star}</svg></span><b>${esc(a.title)}</b><p>${esc(a.description)}</p><small>${at ? 'Conquistada em ' + esc(fdate(at)) : 'Bloqueada'}</small></div>`; }).join('')}</div>`;
+const TIER = { bronze: '#B08D57', silver: '#8A99AB', gold: '#C9A227', legend: '#F2C94C' };
+const ICONS = { droplet: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>', crown: '<path d="M4 18 3 7l5 4 4-7 4 7 5-4-1 11z"/><path d="M4 21h16"/>', fish: '<path d="M3 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/>', star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', award: '<circle cx="12" cy="9" r="5"/><path d="M8.5 13l-2 8 5.5-3 5.5 3-2-8"/>', 'map-pin': '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', 'trending-up': '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>' };
+// A conquista secreta só aparece para quem a conquistou (o banco também esconde dos demais).
+const visibleAch = (all, earned) => all.filter((a) => !a.secret || earned[a.id]);
+const totalPoints = (all, earned) => all.reduce((t, a) => t + (earned[a.id] ? a.points || 0 : 0), 0);
+const medals = (list, earned) => `<div class="ach">${list.map((a) => { const at = earned[a.id]; const lg = a.id === 'immortal_legend'; return `<div class="medal ${at ? 'got' : ''} ${lg ? 'legend' : ''}"><span class="ic"><svg width="${lg ? 28 : 20}" height="${lg ? 28 : 20}" viewBox="0 0 24 24" fill="none" stroke="${at ? TIER[a.tier] || TIER.gold : 'currentColor'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[a.icon] || ICONS.star}</svg></span><span class="pt">${a.points || 0} pts</span><b>${esc(a.title)}</b><p>${esc(a.description)}</p><small>${at ? 'Conquistada em ' + esc(fdate(at)) : 'Bloqueada'}</small></div>`; }).join('')}</div>`;
 async function viewAchievements() {
   const a = await api.achievements(S.uid);
-  main.innerHTML = page('Conquistas', `<p class="muted">${Object.keys(a.earned).length} de ${a.all.length} conquistas obtidas. Elas são concedidas automaticamente pelo servidor quando você registra capturas.</p>${medals(a.all, a.earned)}`, { back: '#/perfil' });
+  const list = visibleAch(a.all, a.earned), got = list.filter((x) => a.earned[x.id]).length;
+  const lg = list.filter((x) => x.secret), rest = list.filter((x) => !x.secret);
+  main.innerHTML = page('Conquistas', `<div class="card ptsbox"><span><span class="muted db">Seus pontos</span><b>${totalPoints(a.all, a.earned)}</b></span><span class="muted right">${got} de ${list.length} conquistas</span></div><p class="muted">Elas são concedidas automaticamente pelo servidor quando você registra capturas.</p>${lg.length ? medals(lg, a.earned) : ''}${medals(rest, a.earned)}`, { back: '#/perfil' });
 }
 async function viewEquipment() {
   const list = await api.equipment(S.uid);
