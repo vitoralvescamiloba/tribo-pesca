@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import * as Q from './offline.js';
 import { celebrate } from './celebrate.js';
+import { moonPhase, phaseName, solunar, moonSvg } from './astro.js';
 import { $, $$, esc, kg, cm, fdate, fdt, ago, localInput, localDate, parseNum, norm, greeting, USERNAME_RE, EMAIL_RE, friendly, toast, sheet, closeSheet, confirmBox, hydrate, img, photoInputs, bindPhotos, fish, empty, loading, errBox, parseCoords, myPosition, windDir, wmo } from './ui.js';
 
 const userErr = (m) => Object.assign(new Error(m), { user: true });
@@ -168,6 +169,23 @@ function catchCard(c, { owner } = {}) {
     <span class="bd"><b class="t">${esc(spName(c))}</b><span class="meta">${esc(kg(c.weight_kg))} · ${esc(cm(c.length_cm))}</span><span class="meta">${esc(fdt(c.caught_at))}${c.location_name ? ' · ' + esc(c.location_name) : ''}</span>
     <span class="tags">${owner && c.owner ? `<span class="tag sky">@${esc(c.owner.username)}</span>` : ''}<span class="tag ${c.visibility === 'group' ? 'sky' : ''}">${c.visibility === 'group' ? 'Grupo' : 'Privada'}</span>${c.disqualified ? '<span class="tag red">Fora do ranking</span>' : ''}</span></span></a>`;
 }
+const hm = (ms) => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+function astroCard(w, p) {
+  const now = Date.now(), mp = moonPhase(now), so = solunar(now, p.lat, p.lng);
+  const win = (x) => { const live = now >= x.from && now <= x.to, past = now > x.to; return `<span class="sw ${x.kind}${live ? ' live' : ''}${past ? ' past' : ''}">${hm(x.from)}–${hm(x.to)}</span>`; };
+  const maj = so.windows.filter((x) => x.kind === 'major'), min = so.windows.filter((x) => x.kind === 'minor');
+  const live = so.windows.find((x) => now >= x.from && now <= x.to);
+  const tr = w.press, arrow = tr ? (tr.dir === 'up' ? '↗' : tr.dir === 'down' ? '↘' : '→') : '';
+  const sun = (iso) => (iso ? String(iso).slice(11, 16) : null);
+  return `<div class="wx astro"><p class="lb up">Pesca hoje</p>
+    <div class="row" style="gap:12px">${moonSvg(mp.phase, 44)}<span><b>${esc(phaseName(mp.phase))}</b><br><span class="lb">${Math.round(mp.fraction * 100)}% iluminada${so.rise ? ' · nasce ' + hm(so.rise) : ''}${so.set ? ' · põe ' + hm(so.set) : ''}</span></span></div>
+    <div class="row wxm"><span>Amanhecer <b>${esc(sun(w.sunrise) || '—')}</b></span><span>Entardecer <b>${esc(sun(w.sunset) || '—')}</b></span></div>
+    <div class="row wxm"><span>Pressão <b>${tr ? Math.round(tr.now) + ' hPa' : '—'}</b></span><span><b>${tr ? arrow + ' ' + esc(tr.label) : 'sem dados'}</b>${tr ? ' <span class="lb">(' + (tr.delta > 0 ? '+' : '') + tr.delta.toFixed(1).replace('.', ',') + ' em 3 h)</span>' : ''}</span></div>
+    <div class="sol"><p class="lb">${live ? (live.kind === 'major' ? 'Agora: janela principal da lua' : 'Agora: janela menor da lua') : 'Janelas da lua hoje'}</p>
+      <div class="swl"><span class="lb">Principais</span>${maj.length ? maj.map(win).join('') : '<span class="lb">—</span>'}</div>
+      <div class="swl"><span class="lb">Menores</span>${min.length ? min.map(win).join('') : '<span class="lb">—</span>'}</div></div>
+    <p class="lb sm">Lua e janelas calculadas no aparelho. As janelas são uma tradição de pescadores, sem comprovação científica forte; use como referência, não como garantia.</p></div>`;
+}
 async function weatherCard(el, pos, title) {
   el.innerHTML = '<div class="wx"><p class="lb">Consultando o clima…</p></div>';
   try {
@@ -175,10 +193,11 @@ async function weatherCard(el, pos, title) {
     if (!p) { el.innerHTML = '<div class="wx"><b>Ative a localização para ver o clima</b><p class="lb">Ou abra um ponto de pesca para ver o clima do local.</p></div>'; return; }
     const w = await api.weather(p.lat, p.lng);
     const wd = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
-    el.innerHTML = `<div class="wx">${title ? `<p class="lb up">${esc(title)}</p>` : ''}<div class="row" style="gap:14px"><span class="big">${Math.round(w.temp)}°</span><span><b>${esc(wmo(w.code))}</b><br><span class="lb">Sensação ${Math.round(w.feels)}°</span></span></div>
+    el.innerHTML = `<div class="wx">${title ? `<p class="lb up">${esc(title)}</p>` : ''}<div class="row" style="gap:14px"><span class="big">${Math.round(w.temp)}°</span><span><b>${esc(wmo(w.code, w.precip))}</b><br><span class="lb">Sensação ${Math.round(w.feels)}°</span></span></div>
       <div class="row wxm"><span>Vento <b>${Math.round(w.wind)} km/h ${windDir(w.windDir)}</b></span><span>Chuva <b>${w.rain ?? '—'}%</b></span></div>
       <div class="days">${w.days.map((d) => `<span><span class="lb">${esc(wd.format(new Date(d.date + 'T12:00:00')).replace('.', ''))}</span><b>${Math.round(d.max)}°/${Math.round(d.min)}°</b><span class="lb">${d.rain ?? '—'}%</span></span>`).join('')}</div>
-      <p class="lb sm">Open-Meteo · dado das ${esc(String(w.time).slice(11, 16))} (hora local)</p></div>`;
+      <p class="lb sm">Agora: ${w.precip != null ? String(w.precip).replace('.', ',') + ' mm' : '—'}${w.hum != null ? ' · umidade ' + Math.round(w.hum) + '%' : ''}${w.cloud != null ? ' · nuvens ' + Math.round(w.cloud) + '%' : ''}</p>
+      <p class="lb sm">Previsão por modelo (Open-Meteo), não é medição local · das ${esc(String(w.time).slice(11, 16))}</p></div>` + astroCard(w, p);
   } catch (e) { el.innerHTML = `<button class="wx" type="button" style="width:100%;text-align:left">${esc(friendly(e) === 'Algo deu errado. Tente novamente.' ? 'Previsão indisponível agora.' : friendly(e))}<br><span class="lb">Toque para tentar de novo</span></button>`; el.firstChild.onclick = () => weatherCard(el, pos, title); }
 }
 function rankList(rows, metric) {

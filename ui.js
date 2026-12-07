@@ -103,14 +103,16 @@ export function myPosition() {
 }
 const DIRS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
 export const windDir = (d) => DIRS[Math.round((d % 360) / 45) % 8];
-export function wmo(code) {
+export function wmo(code, precip) {
+  // precip = chuva medida pelo modelo na última hora (mm). Se o código diz chuva mas não há chuva agora, não afirmamos que está chovendo.
+  const dry = typeof precip === 'number' && precip <= 0;
   if (code === 0) return 'Céu limpo';
   if (code <= 2) return 'Parcialmente nublado';
   if (code === 3) return 'Nublado';
   if (code === 45 || code === 48) return 'Neblina';
-  if (code >= 51 && code <= 57) return 'Garoa';
-  if (code >= 61 && code <= 67) return 'Chuva';
-  if (code >= 80 && code <= 82) return 'Pancadas de chuva';
+  if (code >= 51 && code <= 57) return dry ? 'Nublado, garoa possível' : 'Garoa';
+  if (code >= 61 && code <= 67) return dry ? 'Nublado, chuva possível' : 'Chuva';
+  if (code >= 80 && code <= 82) return dry ? 'Nublado, pancadas possíveis' : 'Pancadas de chuva';
   if (code >= 95) return 'Tempestade';
   return '—';
 }

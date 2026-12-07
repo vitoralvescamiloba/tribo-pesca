@@ -1,6 +1,7 @@
 // Tribo Pesca — camada de dados. Único arquivo que conversa com o Supabase.
 // Toda autorização real acontece no banco (RLS + funções), não aqui.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/+esm';
+import { pressureTrend } from './astro.js';
 
 const userErr = (m) => Object.assign(new Error(m), { user: true });
 const cfg = window.TRIBO_CONFIG || {};
@@ -243,13 +244,13 @@ const wcache = new Map();
 export async function weather(lat, lng) {
   const k = `${lat.toFixed(2)},${lng.toFixed(2)}`; const hit = wcache.get(k);
   if (hit && Date.now() - hit.fetched < 15 * 60e3) return hit;
-  const q = new URLSearchParams({ latitude: lat.toFixed(4), longitude: lng.toFixed(4), current: 'temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code', hourly: 'precipitation_probability', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'auto', forecast_days: '5', wind_speed_unit: 'kmh' });
+  const q = new URLSearchParams({ latitude: lat.toFixed(4), longitude: lng.toFixed(4), current: 'temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code,precipitation,cloud_cover,relative_humidity_2m', hourly: 'precipitation_probability,pressure_msl', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset', timezone: 'auto', forecast_days: '5', past_hours: '6', wind_speed_unit: 'kmh' });
   const res = await fetch('https://api.open-meteo.com/v1/forecast?' + q);
   if (!res.ok) throw userErr('Previsão indisponível no momento.');
   const j = await res.json();
   const hk = String(j.current.time).slice(0, 13);
   const idx = j.hourly.time.findIndex((t) => t.startsWith(hk));
-  const r = { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, wind: j.current.wind_speed_10m, windDir: j.current.wind_direction_10m, code: j.current.weather_code, rain: idx >= 0 ? j.hourly.precipitation_probability[idx] : null, time: j.current.time,
+  const r = { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, wind: j.current.wind_speed_10m, windDir: j.current.wind_direction_10m, code: j.current.weather_code, precip: j.current.precipitation, cloud: j.current.cloud_cover, hum: j.current.relative_humidity_2m, rain: idx >= 0 ? j.hourly.precipitation_probability[idx] : null, time: j.current.time, sunrise: j.daily.sunrise?.[0] ?? null, sunset: j.daily.sunset?.[0] ?? null, press: pressureTrend(j.hourly.pressure_msl, idx),
     days: j.daily.time.map((d, i) => ({ date: d, code: j.daily.weather_code[i], max: j.daily.temperature_2m_max[i], min: j.daily.temperature_2m_min[i], rain: j.daily.precipitation_probability_max[i] })), fetched: Date.now() };
   wcache.set(k, r);
   return r;

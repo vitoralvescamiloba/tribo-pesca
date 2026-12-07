@@ -165,3 +165,6 @@ html.cel-lock{overflow:hidden}
 .medal.legend .ic{width:56px;height:56px;border-color:#F2C94C;background:radial-gradient(circle at 35% 30%,#3A2C08,#120D02)}
 .medal.legend b{color:#F2C94C;font-size:18px}.medal.legend p{color:#EADFB8}.medal.legend small{color:#F2C94C}
 .legendtag{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 12px;border-radius:999px;background:linear-gradient(180deg,#F7DC7A,#C9971C);color:#2A1E00;font-size:13px;font-weight:800}
+
+.astro{margin-top:12px}.astro .sol{margin-top:12px;padding-top:12px;border-top:1px solid #1B3A63}.astro .swl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}.astro .swl>.lb{min-width:76px}
+.sw{font-size:13px;font-weight:700;padding:4px 9px;border-radius:999px;background:#16365C;color:#fff}.sw.major{background:#1F4F85}.sw.minor{background:#16365C;color:#BFD8EE}.sw.past{opacity:.45}.sw.live{background:#F2C94C;color:#0B2545;opacity:1}
