@@ -3,6 +3,9 @@ import * as api from './api.js';
 import * as Q from './offline.js';
 import { celebrate } from './celebrate.js';
 import { moonPhase, phaseName, solunar, moonSvg } from './astro.js';
+import { analyze, speciesOptions, leader } from './stats.js';
+import { catchesCsv, buildBackup, buildGroupBackup, groupCatchesCsv, saveFile, stamp } from './export.js';
+import { drawCard, shareCard, downloadCard, cardBlob } from './card.js';
 import { $, $$, esc, kg, cm, fdate, fdt, ago, localInput, localDate, parseNum, norm, greeting, USERNAME_RE, EMAIL_RE, friendly, toast, sheet, closeSheet, confirmBox, hydrate, img, photoInputs, bindPhotos, fish, empty, loading, errBox, parseCoords, myPosition, windDir, wmo } from './ui.js';
 
 const userErr = (m) => Object.assign(new Error(m), { user: true });
@@ -90,7 +93,7 @@ async function syncQueue(notify) {
 
 // ---------- Rotas ----------
 const parts = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || '').split('/').filter(Boolean).map(decodeURIComponent);
-const NAV = { '': 'inicio', inicio: 'inicio', grupos: 'grupos', grupo: 'grupos', entrar: 'grupos', mapa: 'mapa', ponto: 'mapa', capturas: 'capturas', captura: 'capturas', perfil: 'perfil', especies: 'perfil', especie: 'perfil', clima: 'inicio', equipamentos: 'perfil', conquistas: 'perfil', post: 'grupos', desafio: 'grupos' };
+const NAV = { '': 'inicio', inicio: 'inicio', grupos: 'grupos', grupo: 'grupos', entrar: 'grupos', mapa: 'mapa', ponto: 'mapa', capturas: 'capturas', captura: 'capturas', perfil: 'perfil', especies: 'perfil', especie: 'perfil', clima: 'inicio', equipamentos: 'perfil', conquistas: 'perfil', padroes: 'perfil', post: 'grupos', desafio: 'grupos' };
 async function route() {
   closeSheet();
   const [p, a, b] = parts();
@@ -105,7 +108,7 @@ async function route() {
   window.scrollTo(0, 0);
   const views = { '': viewHome, inicio: viewHome, grupos: viewGroups, grupo: () => (a === 'novo' ? viewNewGroup() : b === 'integrantes' ? viewMembers(a) : b === 'config' ? viewGroupSettings(a) : viewGroup(a, b || 'mural')), entrar: () => viewJoin(a),
     mapa: viewMap, ponto: () => viewSpot(a), capturas: viewCatches, captura: () => (a === 'nova' ? catchForm() : viewCatch(a)), perfil: () => (a ? viewUser(a) : viewProfile()),
-    especies: viewSpecies, especie: () => viewSpeciesOne(a), equipamentos: viewEquipment, conquistas: viewAchievements, clima: viewWeather, post: () => viewPost(a), desafio: () => viewCompetition(a) };
+    especies: viewSpecies, especie: () => viewSpeciesOne(a), equipamentos: viewEquipment, conquistas: viewAchievements, padroes: viewPatterns, clima: viewWeather, post: () => viewPost(a), desafio: () => viewCompetition(a) };
   try { await (views[p] || viewHome)(); } catch (e) { main.innerHTML = `<div class="wrap pt">${errBox(friendly(e))}<button class="btn sec" type="button" id="rl">Recarregar</button></div>`; $('#rl')?.addEventListener('click', () => location.reload()); }
   hydrate(main);
 }
@@ -474,6 +477,7 @@ async function viewGroupSettings(id) {
       <div class="err"></div><button class="btn full">Salvar</button></form>
     <div class="h2"><h2>Convites ativos</h2><button class="lnk" type="button" id="ni">+ Novo convite</button></div>
     ${inv.length ? `<div class="list">${inv.map((i) => `<div class="li"><span class="grow"><b class="code sm">${esc(i.code)}</b><span class="muted db">${i.uses} uso(s)${i.expires_at ? ' · vence ' + esc(fdate(i.expires_at)) : ''}</span></span><button class="btn ghost sm" type="button" data-cp="${esc(i.code)}">Copiar</button><button class="btn danger sm" type="button" data-rv="${esc(i.id)}">Revogar</button></div>`).join('')}</div>` : '<p class="muted">Nenhum convite ativo.</p>'}` : ''}
+    ${admin ? '<div class="h2"><h2>Backup do grupo</h2></div><p class="note">Baixa integrantes, capturas, mural e desafios que o grupo enxerga. Não inclui fotos, convites nem coordenadas privadas.</p><div class="stack"><button class="btn sec full" type="button" id="bkj">Baixar backup (JSON)</button><button class="btn sec full" type="button" id="bkc">Baixar capturas (planilha)</button></div>' : ''}
     <div class="h2"><h2>Zona de cuidado</h2></div><div class="stack">
     ${!owner ? '<button class="btn danger full" type="button" id="lv">Sair do grupo</button>' : ''}
     ${owner ? '<button class="btn danger full" type="button" id="del">Encerrar grupo</button><p class="note">Remove mural, convites e rankings. As capturas de cada integrante são preservadas como privadas.</p>' : ''}</div>`, { back: `#/grupo/${id}` });
@@ -486,6 +490,10 @@ async function viewGroupSettings(id) {
       S.groups = await api.myGroups(S.uid); toast('Grupo atualizado.'); route();
     });
     $('#ni').onclick = () => shareInvite(g);
+    const slug = (g.name || 'grupo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'grupo';
+    const bkRun = (btn, mk) => (btn.onclick = async () => { btn.disabled = true; try { const raw = await api.exportGroup(id); const [name, text, mime] = mk(raw); await saveFile(name, text, mime); toast('Arquivo gerado.'); } catch (e) { toast(friendly(e)); } btn.disabled = false; });
+    bkRun($('#bkj'), (raw) => [`tribo-pesca-${slug}-${stamp()}.json`, buildGroupBackup(raw), 'application/json']);
+    bkRun($('#bkc'), (raw) => [`tribo-pesca-${slug}-capturas-${stamp()}.csv`, groupCatchesCsv(raw.catches), 'text/csv']);
     $$('[data-cp]').forEach((b) => (b.onclick = () => navigator.clipboard.writeText(`Código: ${b.dataset.cp}\n${api.inviteLink(b.dataset.cp)}`).then(() => toast('Copiado.'), () => toast(b.dataset.cp))));
     $$('[data-rv]').forEach((b) => (b.onclick = async () => { try { await api.revokeInvite(b.dataset.rv); route(); } catch (e) { toast(friendly(e)); } }));
   }
@@ -532,9 +540,10 @@ async function viewCatch(id) {
       ${c.location ? `<a class="li" href="https://www.google.com/maps/dir/?api=1&destination=${c.location.latitude},${c.location.longitude}" target="_blank" rel="noopener"><span class="muted">Coordenadas</span><b class="grow" style="text-align:right">${c.location.latitude.toFixed(5)}, ${c.location.longitude.toFixed(5)} ›</b></a>${mine ? `<p class="note" style="padding:0 16px 10px">${c.location.share_with_group ? 'Coordenadas visíveis ao grupo.' : 'Coordenadas privadas: só você vê.'}</p>` : ''}` : ''}</div>
     ${c.species?.slug ? `<a class="btn ghost sm" href="#/especie/${esc(c.species.id)}">Ver ficha da espécie ›</a>` : ''}
     ${c.notes ? `<div class="h2"><h2>Observações</h2></div><p class="pre">${esc(c.notes)}</p>` : ''}
-    ${mine ? `<div class="stack" style="margin-top:16px"><a class="btn sec full" href="#/captura/nova?id=${esc(c.id)}" id="ed">Editar</a>${c.visibility === 'group' && c.group_id ? '<button class="btn sec full" type="button" id="pub">Publicar no mural</button>' : ''}<button class="btn danger full" type="button" id="del">Excluir</button></div>` : ''}
+    ${mine ? `<div class="stack" style="margin-top:16px"><button class="btn full" type="button" id="card">Compartilhar cartão</button><a class="btn sec full" href="#/captura/nova?id=${esc(c.id)}" id="ed">Editar</a>${c.visibility === 'group' && c.group_id ? '<button class="btn sec full" type="button" id="pub">Publicar no mural</button>' : ''}<button class="btn danger full" type="button" id="del">Excluir</button></div>` : ''}
     ${isAdmin(g) && c.visibility === 'group' ? `<div class="card pad slate" style="margin-top:16px"><b>Administração do ranking</b><p class="muted">Capturas desclassificadas não contam em rankings e desafios.</p>${c.disqualified ? '' : '<input class="inp" id="why" maxlength="300" placeholder="Motivo (opcional)" style="margin-bottom:8px">'}<button class="btn ${c.disqualified ? 'sec' : 'danger'} sm" type="button" id="dq">${c.disqualified ? 'Reintegrar ao ranking' : 'Desclassificar'}</button></div>` : ''}`, { back: mine ? '#/capturas' : g ? `#/grupo/${g.id}/capturas` : '#/' });
   if ($('#ed')) $('#ed').onclick = (e) => { e.preventDefault(); catchForm(c); };
+  if ($('#card')) $('#card').onclick = () => cardSheet(c);
   if ($('#pub')) $('#pub').onclick = () => {
     const el = sheet(`<h2>Publicar no mural</h2><form id="pf" novalidate><label class="f"><span>Legenda</span><textarea name="t" rows="3" maxlength="2000" placeholder="Conte como foi"></textarea></label><div class="err"></div><button class="btn full">Publicar</button></form>`);
     formHandler('#pf', async (d) => { await api.createPost(c.group_id, S.uid, String(d.get('t')).trim(), [], c.id); closeSheet(); toast('Publicado no mural.'); });
@@ -692,8 +701,8 @@ async function viewProfile() {
   const p = S.profile || {};
   const pts = ach ? totalPoints(ach.all, ach.earned) : null, legend = !!ach?.earned.immortal_legend;
   main.innerHTML = page('Perfil', `<div class="card pad center">${avatar(p, 88)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">@${esc(p.username)} · ${esc(S.session?.user.email)}</p>${legend ? `<span class="legendtag"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS.crown}</svg>Lenda Imortal</span>` : ''}${pts !== null ? `<p class="muted" style="margin:8px 0"><b style="color:var(--goldink)">${pts}</b> pontos de conquistas</p>` : ''}${p.bio ? `<p class="pre">${esc(p.bio)}</p>` : ''}<button class="btn sec sm" type="button" id="ed">Editar perfil</button></div>
-    <div class="list" style="margin-top:16px"><a class="li" href="#/conquistas"><span class="grow"><b>Conquistas</b><span class="muted db">Medalhas da sua trajetória</span></span>›</a><a class="li" href="#/equipamentos"><span class="grow"><b>Meus equipamentos</b><span class="muted db">Varas, carretilhas, iscas…</span></span>›</a><a class="li" href="#/especies"><span class="grow"><b>Catálogo de espécies</b><span class="muted db">Peixes brasileiros</span></span>›</a><a class="li" href="#/mapa"><span class="grow"><b>Meus pontos de pesca</b></span>›</a></div>
-    <div class="list" style="margin-top:16px"><button class="li" type="button" id="pw"><span class="grow">Alterar senha</span>›</button><button class="li" type="button" id="out"><span class="grow">Sair</span>›</button><button class="li red" type="button" id="dl"><span class="grow">Excluir minha conta</span>›</button></div>
+    <div class="list" style="margin-top:16px"><a class="li" href="#/conquistas"><span class="grow"><b>Conquistas</b><span class="muted db">Medalhas da sua trajetória</span></span>›</a><a class="li" href="#/equipamentos"><span class="grow"><b>Meus equipamentos</b><span class="muted db">Varas, carretilhas, iscas…</span></span>›</a><a class="li" href="#/especies"><span class="grow"><b>Catálogo de espécies</b><span class="muted db">Peixes brasileiros</span></span>›</a><a class="li" href="#/mapa"><span class="grow"><b>Meus pontos de pesca</b></span>›</a><a class="li" href="#/padroes"><span class="grow"><b>Seus padrões de pesca</b><span class="muted db">Horários, lua, iscas e pontos</span></span>›</a></div>
+    <div class="list" style="margin-top:16px"><button class="li" type="button" id="bk"><span class="grow"><b>Baixar meus dados</b><span class="muted db">Backup das suas capturas e pontos</span></span>›</button><button class="li" type="button" id="pw"><span class="grow">Alterar senha</span>›</button><button class="li" type="button" id="out"><span class="grow">Sair</span>›</button><button class="li red" type="button" id="dl"><span class="grow">Excluir minha conta</span>›</button></div>
     <p class="center muted sm" style="margin-top:24px">Tribo Pesca · versão 1.0</p>`);
   $('#ed').onclick = () => {
     let file = null;
@@ -709,6 +718,7 @@ async function viewProfile() {
       closeSheet(); toast('Perfil atualizado.'); route();
     });
   };
+  $('#bk').onclick = () => backupSheet();
   $('#pw').onclick = async () => { try { await api.resetPassword(S.session.user.email); toast('Enviamos um link para seu e-mail.'); } catch (e) { toast(friendly(e)); } };
   $('#out').onclick = () => confirmBox('Sair da conta?', '', 'Sair', async () => { await api.signOut(); location.hash = '#/'; });
   $('#dl').onclick = () => confirmBox('Excluir conta definitivamente?', 'Capturas, fotos, pontos, equipamentos e publicações serão apagados. Se você for dono de grupos com outros integrantes, transfira a propriedade antes.', 'Excluir conta', () => api.deleteAccount());
@@ -758,6 +768,81 @@ async function viewEquipment() {
   };
   $('#ne').onclick = () => form(null);
   $$('[data-e]').forEach((b) => (b.onclick = () => form(list.find((x) => x.id === b.dataset.e))));
+}
+
+// ---------- Padrões de pesca ----------
+const PER = [['all', 'Tudo', null], ['365', '12 meses', 365], ['90', '90 dias', 90]];
+async function viewPatterns() {
+  main.innerHTML = page('Seus padrões', loading(), { back: '#/perfil' });
+  const [all, spots] = await Promise.all([api.myCatches(S.uid, 2000), api.spots().catch(() => [])]);
+  const spotsById = Object.fromEntries(spots.map((s) => [s.id, s]));
+  const st = { per: store.get('tp.pp') || 'all', sp: '' };
+  const opts = speciesOptions(all);
+  const bars = (items, n, { cols = false } = {}) => { const mx = Math.max(1, ...items.map((i) => i.count)); return `<div class="bars${cols ? ' cols' : ''}">${items.map((i) => `<div class="br"><span class="bl">${esc(i.label ?? i.name)}${i.range ? `<small>${esc(i.range)}</small>` : ''}</span><span class="bt"><i style="width:${Math.round((i.count / mx) * 100)}%"></i></span><span class="bn"><b>${i.count}</b><small>${n ? Math.round((i.count / n) * 100) : 0}%</small></span></div>`).join('')}</div>`; };
+  const lead = (items, n, what) => { const l = leader(items, n); return l ? `<p class="insight">${esc(what)}: <b>${esc(l.label)}</b> (${l.count} de ${n}, ${l.pct}%)${l.tie ? ' · empate com outros' : ''}</p>` : ''; };
+  const draw = () => {
+    const per = PER.find((p) => p[0] === st.per) || PER[0];
+    const a = analyze(all, { speciesKey: st.sp || null, sinceMs: per[2] ? Date.now() - per[2] * 864e5 : null, spotsById });
+    const n = a.n;
+    $('#pp').innerHTML = !all.length ? empty('Sem capturas ainda', 'Registre suas capturas e os padrões aparecem aqui.')
+      : !n ? empty('Nada neste filtro', 'Tente outro período ou espécie.')
+      : `${a.confidence === 'low' ? `<p class="note warn">Só ${n} ${n === 1 ? 'captura' : 'capturas'} neste filtro. Com tão poucas, o que aparece é mais coincidência do que padrão. Com 30 ou mais fica mais confiável.</p>` : a.confidence === 'mid' ? `<p class="note">${n} capturas: já dá uma ideia, mas ainda é pouco para ter certeza.</p>` : ''}
+      <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px"><span><b>${n}</b><small>Capturas</small></span><span><b>${a.speciesCount}</b><small>${a.speciesCount === 1 ? 'Espécie' : 'Espécies'}</small></span><span><b>${esc(a.totalKg ? kg(Math.round(a.totalKg * 100) / 100) : '—')}</b><small>Peso somado</small></span></div>
+      ${a.records.weight || a.records.length ? `<div class="list" style="margin-top:12px">${a.records.weight ? `<a class="li" href="#/captura/${esc(a.records.weight.id)}"><span class="muted">Maior peso</span><b class="grow" style="text-align:right">${esc(kg(a.records.weight.value))} · ${esc(a.records.weight.name)}</b>›</a>` : ''}${a.records.length ? `<a class="li" href="#/captura/${esc(a.records.length.id)}"><span class="muted">Maior comprimento</span><b class="grow" style="text-align:right">${esc(cm(a.records.length.value))} · ${esc(a.records.length.name)}</b>›</a>` : ''}</div>` : ''}
+      <div class="h2"><h2>Horário</h2></div><div class="card pad">${lead(a.slots, n, 'Mais capturas')}${bars(a.slots, n)}</div>
+      <div class="h2"><h2>Dia da semana</h2></div><div class="card pad">${lead(a.weekdays, n, 'Mais capturas')}${bars(a.weekdays, n, { cols: true })}</div>
+      <div class="h2"><h2>Mês</h2></div><div class="card pad">${lead(a.months, n, 'Mais capturas')}${bars(a.months.filter((m) => m.count), n)}</div>
+      <div class="h2"><h2>Fase da lua</h2></div><div class="card pad">${bars(a.moon, n)}<p class="muted sm" style="margin:10px 0 0">Se a lua não fizesse diferença, cada fase ficaria perto de 25%.</p></div>
+      ${a.baits.length ? `<div class="h2"><h2>Iscas</h2></div><div class="card pad">${bars(a.baits, n)}</div>` : ''}
+      ${a.spots.length ? `<div class="h2"><h2>Pontos e locais</h2></div><div class="card pad">${bars(a.spots, n)}</div>` : ''}
+      ${a.modalities.length ? `<div class="h2"><h2>Modalidade</h2></div><div class="card pad">${bars(a.modalities, n)}</div>` : ''}
+      ${st.sp ? '' : `<div class="h2"><h2>Espécies</h2></div><div class="card pad">${bars(a.species, n)}</div>`}
+      <p class="note" style="margin-top:16px">Isto mostra quando você <b>pescou e registrou</b>, não quando o peixe mais come. Se você pesca mais aos sábados de manhã, esse horário vai aparecer em destaque só por rotina. Use como pista, não como regra.</p>`;
+    $$('[data-per]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.per === st.per)));
+  };
+  main.innerHTML = page('Seus padrões', `<div class="chips">${PER.map(([k, l]) => `<button class="chip" type="button" data-per="${k}" aria-pressed="${k === st.per}">${l}</button>`).join('')}</div>
+    <label class="f" style="margin-top:12px"><span>Espécie</span><select id="spf" class="inp"><option value="">Todas</option>${opts.map((o) => `<option value="${esc(o.key)}">${esc(o.name)} (${o.count})</option>`).join('')}</select></label><div id="pp"></div>`, { back: '#/perfil' });
+  $$('[data-per]').forEach((b) => (b.onclick = () => { st.per = b.dataset.per; store.set('tp.pp', st.per); draw(); }));
+  $('#spf').onchange = (e) => { st.sp = e.target.value; draw(); };
+  draw();
+}
+
+// ---------- Backup dos meus dados ----------
+function backupSheet() {
+  const el = sheet(`<h2>Baixar meus dados</h2><p class="muted">Cópia das suas capturas (com coordenadas), pontos, equipamentos, conquistas e grupos. As <b>fotos não vão no arquivo</b>, só os nomes delas. Guarde o arquivo em lugar seguro: ele tem seus pontos de pesca.</p>
+    <div class="stack" style="margin-top:12px"><button class="btn full" type="button" id="bj">Backup completo (JSON)</button><button class="btn sec full" type="button" id="bc">Planilha de capturas (CSV)</button><button class="btn ghost full" type="button" data-close>Fechar</button></div><div class="err" role="status"></div>`);
+  const run = (btn, mk) => (btn.onclick = async () => {
+    btn.disabled = true; $('.err', el).textContent = '';
+    try {
+      const raw = await api.exportMine(S.uid);
+      const [name, text, mime] = mk(raw);
+      await saveFile(name, text, mime); toast('Arquivo gerado.'); closeSheet();
+    } catch (e) { $('.err', el).textContent = friendly(e); btn.disabled = false; }
+  });
+  run($('#bj', el), (raw) => [`tribo-pesca-backup-${stamp()}.json`, buildBackup(raw), 'application/json']);
+  run($('#bc', el), (raw) => [`tribo-pesca-capturas-${stamp()}.csv`, catchesCsv(raw.catches, { spotsById: Object.fromEntries(raw.spots.map((s) => [s.id, s])), groupsById: Object.fromEntries(raw.groups.filter((g) => g.group).map((g) => [g.group.id, g.group])) }), 'text/csv']);
+}
+
+// ---------- Cartão de captura ----------
+async function cardSheet(c) {
+  const el = sheet(`<h2>Cartão da captura</h2><div class="cardprev"><canvas id="cv" aria-label="Prévia do cartão"></canvas></div>
+    <label class="check"><input type="checkbox" id="cplace"> Mostrar o local no cartão</label><p class="note" style="margin-top:4px">Fica desligado por padrão: muita gente guarda o pesqueiro em segredo. As coordenadas nunca aparecem.</p>
+    <div class="err" role="status"></div><div class="stack" style="margin-top:12px"><button class="btn full" type="button" id="csh">Compartilhar</button><button class="btn sec full" type="button" id="cdl">Salvar imagem</button></div>`);
+  const cv = $('#cv', el);
+  const assets = {};
+  const draw = () => drawCard(cv, { species: spName(c), weight_kg: c.weight_kg, length_cm: c.length_cm, caught_at: c.caught_at, username: S.profile?.username, place: c.location_name }, assets, { showPlace: $('#cplace', el).checked });
+  draw();
+  const bmp = async (blob) => { try { return await createImageBitmap(blob); } catch { return null; } };
+  try { assets.logo = await bmp(await (await fetch('icon-192.png')).blob()); } catch {}
+  const p = c.photos?.[0];
+  if (p) { try { assets.photo = await bmp(await api.downloadFile('catch-photos', p.storage_path)); } catch {} }
+  if (!$('#cv')) return;
+  draw();
+  $('#cplace', el).onchange = draw;
+  const name = `tribo-pesca-${(spName(c) || 'captura').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}-${stamp()}.jpg`;
+  const text = `${spName(c)}${c.weight_kg ? ' · ' + kg(c.weight_kg) : ''} · Tribo Pesca`;
+  $('#csh', el).onclick = async () => { try { const r = await shareCard(cv, name, text); if (r === 'downloaded') toast('Imagem salva.'); } catch (e) { $('.err', el).textContent = friendly(e); } };
+  $('#cdl', el).onclick = async () => { try { downloadCard(await cardBlob(cv), name); toast('Imagem salva.'); } catch (e) { $('.err', el).textContent = friendly(e); } };
 }
 async function viewSpecies() {
   const all = await api.species();

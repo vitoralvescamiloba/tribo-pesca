@@ -132,6 +132,33 @@ export const activity = async (gid) => unwrap(await sb.from('group_activity').se
 // ---------- Capturas ----------
 const CATCH = 'id, client_id, owner_id, group_id, visibility, species_id, species_custom, weight_kg, length_cm, caught_at, spot_id, location_name, bait, modality, notes, disqualified, disqualified_reason, created_at, species:species(id, common_name, scientific_name, slug), photos:catch_photos(id, storage_path, position), owner:profiles(id, username, full_name, avatar_path)';
 export const myCatches = async (uid, limit = 200) => unwrap(await sb.from('catches').select(CATCH).eq('owner_id', uid).order('caught_at', { ascending: false }).limit(limit));
+// ---------- Backup / cartão ----------
+/** Baixa uma foto privada como arquivo (não depende de CORS, ao contrário de desenhar a URL assinada no canvas). */
+export async function downloadFile(bucket, path) { const { data, error } = await sb.storage.from(bucket).download(path); if (error) throw error; return data; }
+/** Tudo que é seu: capturas (com coordenadas e fotos), pontos, equipamentos, conquistas e grupos. */
+export async function exportMine(uid) {
+  const [profile, catches, spots, equipment, achievements, groups] = await Promise.all([
+    sb.from('profiles').select('*').eq('id', uid).maybeSingle(),
+    sb.from('catches').select('*, species:species(common_name, scientific_name), location:catch_locations(latitude, longitude, share_with_group), photos:catch_photos(storage_path, position), equip:catch_equipment(equipment_id)').eq('owner_id', uid).order('caught_at', { ascending: false }).limit(5000),
+    sb.from('fishing_spots').select('*').eq('owner_id', uid),
+    sb.from('equipment').select('*').eq('owner_id', uid),
+    sb.from('user_achievements').select('achievement_id, earned_at, achievement:achievements(title)').eq('user_id', uid),
+    sb.from('group_members').select('role, status, joined_at, group:groups(id, name)').eq('user_id', uid),
+  ]);
+  const ok = (r) => unwrap(r);
+  return { profile: ok(profile), catches: ok(catches), spots: ok(spots), equipment: ok(equipment), achievements: ok(achievements), groups: ok(groups) };
+}
+/** O que o grupo enxerga (para dono/admin). Convites e coordenadas privadas ficam de fora. */
+export async function exportGroup(gid) {
+  const [group, members, catches, posts, competitions] = await Promise.all([
+    sb.from('groups').select('*').eq('id', gid).maybeSingle(),
+    sb.from('group_members').select('role, status, joined_at, profile:profiles(username, full_name)').eq('group_id', gid),
+    sb.from('catches').select('id, caught_at, species_custom, weight_kg, length_cm, bait, modality, location_name, disqualified, species:species(common_name), owner:profiles(username)').eq('group_id', gid).eq('visibility', 'group').order('caught_at', { ascending: false }).limit(5000),
+    sb.from('post_feed').select('*').eq('group_id', gid).order('created_at', { ascending: false }).limit(5000),
+    sb.from('competitions').select('*').eq('group_id', gid),
+  ]);
+  return { group: unwrap(group), members: unwrap(members), catches: unwrap(catches), posts: unwrap(posts), competitions: unwrap(competitions) };
+}
 export const groupCatches = async (gid, limit = 60) => unwrap(await sb.from('catches').select(CATCH).eq('group_id', gid).eq('visibility', 'group').order('caught_at', { ascending: false }).limit(limit));
 export async function getCatch(id) {
   const r = unwrap(await sb.from('catches').select(`${CATCH}, location:catch_locations(*), catch_equipment(equipment:equipment(*))`).eq('id', id).maybeSingle());
