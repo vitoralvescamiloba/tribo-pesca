@@ -755,12 +755,22 @@ async function viewProfile() {
 }
 async function viewUser(id) {
   if (id === S.uid) return viewProfile();
-  const [p, list, ach] = await Promise.all([api.getProfile(id), api.myCatches(id, 30), api.achievements(id)]);
+  const [p, list, ach, ug] = await Promise.all([api.getProfile(id), api.myCatches(id, 200), api.achievements(id), api.userGroups(id).catch(() => [])]);
   if (!p) { main.innerHTML = page('Perfil', errBox('Perfil indisponível.'), { back: '#/grupos' }); return; }
   const got = ach.all.filter((a) => ach.earned[a.id]).sort((x, y) => (y.id === 'immortal_legend') - (x.id === 'immortal_legend'));
-  main.innerHTML = page('@' + p.username, `<div class="card pad center">${avatar(p, 80)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">Na Tribo Pesca desde ${esc(fdate(p.created_at))}</p>${ach.earned.immortal_legend ? `<span class="legendtag"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS.crown}</svg>Lenda Imortal</span>` : ''}<p class="muted" style="margin:8px 0"><b style="color:var(--goldink)">${totalPoints(ach.all, ach.earned)}</b> pontos de conquistas</p>${p.bio ? `<p class="pre">${esc(p.bio)}</p>` : ''}</div>
-    ${got.length ? `<div class="h2"><h2>Conquistas (${got.length})</h2></div>${medals(got, ach.earned)}` : ''}
-    <div class="h2"><h2>Capturas compartilhadas</h2></div>${list.length ? list.map((c) => catchCard(c)).join('') : empty('Nenhuma captura visível')}`, { back: '#/' });
+  const mine = new Set(activeGroups().map((x) => x.id)), common = ug.filter((m) => m.group && mine.has(m.group.id));
+  const sp = new Map(); list.forEach((c) => sp.set(spName(c), (sp.get(spName(c)) || 0) + 1));
+  const top = [...sp.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4);
+  const heavy = list.reduce((m, c) => (c.weight_kg > (m?.weight_kg || 0) ? c : m), null), long = list.reduce((m, c) => (c.length_cm > (m?.length_cm || 0) ? c : m), null);
+  const pts = totalPoints(ach.all, ach.earned), legend = !!ach.earned.immortal_legend;
+  main.innerHTML = page('@' + p.username, `<div class="card pad center">${avatar(p, 88)}<h2 style="margin-top:10px">${esc(pname(p))}</h2><p class="muted">@${esc(p.username)} · na Tribo Pesca desde ${esc(fdate(p.created_at))}</p>${legend ? `<span class="legendtag"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS.crown}</svg>Lenda Imortal</span>` : ''}${p.bio ? `<p class="pre" style="margin:10px 0 0">${esc(p.bio)}</p>` : ''}
+      ${common.length ? `<div class="tags" style="justify-content:center;margin-top:12px">${common.map((m) => `<a class="tag sky" href="#/grupo/${esc(m.group.id)}">${esc(m.group.name)}</a>`).join('')}</div>` : ''}</div>
+    <div class="stats" style="margin-top:12px"><span><b>${list.length}</b><small>Capturas</small></span><span><b>${sp.size}</b><small>Espécies</small></span><span><b>${heavy?.weight_kg ? esc(kg(heavy.weight_kg)) : '—'}</b><small>Mais pesado</small></span><span><b>${long?.length_cm ? esc(cm(long.length_cm)) : '—'}</b><small>Maior</small></span></div>
+    <p class="note">Contagens das capturas que essa pessoa compartilhou nos grupos que vocês têm em comum.</p>
+    ${top.length ? `<div class="h2"><h2>Espécies mais pescadas</h2></div><div class="tags">${top.map(([n, k]) => `<span class="tag sky">${esc(n)} · ${k}</span>`).join('')}</div>` : ''}
+    <div class="h2"><h2>Conquistas${got.length ? ' (' + got.length + ')' : ''}</h2><span class="muted"><b style="color:var(--goldink)">${pts}</b> pts</span></div>${got.length ? medals(got, ach.earned) : '<p class="muted">Nenhuma conquista ainda.</p>'}
+    <div class="h2"><h2>Capturas compartilhadas</h2></div>${list.length ? `<div class="tiles">${list.slice(0, 30).map(tileCard).join('')}</div>` : empty('Nenhuma captura visível', 'Só aparecem capturas que essa pessoa compartilhou em grupos que você também participa.')}`, { back: '#/' });
+  hydrate(main);
 }
 const TIER = { bronze: '#B08D57', silver: '#8A99AB', gold: '#C9A227', legend: '#F2C94C' };
 const ICONS = { droplet: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>', crown: '<path d="M4 18 3 7l5 4 4-7 4 7 5-4-1 11z"/><path d="M4 21h16"/>', fish: '<path d="M3 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/>', star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', award: '<circle cx="12" cy="9" r="5"/><path d="M8.5 13l-2 8 5.5-3 5.5 3-2-8"/>', 'map-pin': '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', 'trending-up': '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>' };

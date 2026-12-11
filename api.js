@@ -112,6 +112,7 @@ export async function setGroupCover(g, file) {
   return path;
 }
 export async function deleteGroup(id) { unwrap(await sb.from('groups').delete().eq('id', id)); }
+export const userGroups = async (uid) => unwrap(await sb.from('group_members').select('role, group:groups(id, name)').eq('user_id', uid).eq('status', 'active'));
 export const members = async (gid) => unwrap(await sb.from('group_members').select('*, profile:profiles(id, username, full_name, avatar_path, bio, created_at)').eq('group_id', gid).order('joined_at'));
 const rpc = async (fn, args) => unwrap(await sb.rpc(fn, args));
 export const approveMember = (g, u) => rpc('approve_member', { p_group: g, p_user: u });
