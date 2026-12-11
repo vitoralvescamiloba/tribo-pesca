@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir sem internet (as capturas ficam na fila offline).
 // Nunca guarda respostas do Supabase (dados e fotos privadas) nem do clima.
-const CACHE = 'tribo-pesca-v10';
+const CACHE = 'tribo-pesca-v11';
 const SHELL = ['./', './index.html', './styles.css', './config.js', './app.js', './api.js', './ui.js', './offline.js', './celebrate.js', './astro.js', './stats.js', './export.js', './card.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './favicon.png'];
 const CDN = ['cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

@@ -173,6 +173,31 @@ function catchCard(c, { owner } = {}) {
     <span class="tags">${owner && c.owner ? `<span class="tag sky">@${esc(c.owner.username)}</span>` : ''}<span class="tag ${c.visibility === 'group' ? 'sky' : ''}">${c.visibility === 'group' ? 'Grupo' : 'Privada'}</span>${c.disqualified ? '<span class="tag red">Fora do ranking</span>' : ''}</span></span></a>`;
 }
 const hm = (ms) => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+function tileCard(c) {
+  const p = [...(c.photos || [])].sort((a, b) => a.position - b.position)[0];
+  const sz = c.weight_kg ? kg(c.weight_kg) : c.length_cm ? cm(c.length_cm) : '';
+  return `<a class="tile" href="#/captura/${esc(c.id)}">${p ? img('catch-photos', p.storage_path, 'ph') : `<span class="ph">${fish()}</span>`}<span class="sp">${esc(spName(c))}</span>${sz ? `<span class="sz">${esc(sz)}</span>` : ''}<span class="lc">${esc(c.location_name || '')}${c.location_name ? ' · ' : ''}${esc(fdt(c.caught_at))}</span></a>`;
+}
+const RC = 2 * Math.PI * 1;
+function ringSvg(now, so, sunrise, sunset) {
+  const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
+  const frac = (ms) => (((ms - dayStart.getTime()) / 864e5) % 1 + 1) % 1;
+  const pt = (f, r) => { const a = f * 2 * Math.PI - Math.PI / 2; return [60 + r * Math.cos(a), 60 + r * Math.sin(a)]; };
+  const arc = (f0, f1, r, col, w, op = 1) => {
+    let d = (f1 - f0 + 1) % 1; if (d < 0.002) d = 0.002;
+    const [x0, y0] = pt(f0, r), [x1, y1] = pt(f0 + d, r);
+    return `<path d="M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${d > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-opacity="${op}"/>`;
+  };
+  const tms = (iso) => { if (!iso) return null; const m = /T(\d\d):(\d\d)/.exec(iso); return m ? (+m[1] * 60 + +m[2]) / 1440 : null; };
+  const sr = tms(sunrise), ss = tms(sunset);
+  const [nx, ny] = pt(frac(now), 52);
+  const hh = new Date(now);
+  return `<svg viewBox="0 0 120 120" width="132" height="132" role="img" aria-label="Anel de 24 horas com as janelas da lua e a hora atual"><circle cx="60" cy="60" r="52" fill="none" stroke="#16365C" stroke-width="9"/>
+    ${sr != null && ss != null ? arc(sr, ss, 41, '#F2C94C', 3, 0.35) : ''}
+    ${so.windows.map((x) => arc(frac(x.from), frac(x.to), 52, x.kind === 'major' ? '#F2C94C' : '#7FB7E6', 9)).join('')}
+    <circle cx="${nx.toFixed(2)}" cy="${ny.toFixed(2)}" r="5.5" fill="#fff" stroke="#071A33" stroke-width="2"/>
+    <text class="rt" x="60" y="66" text-anchor="middle" font-size="26">${String(hh.getHours()).padStart(2, '0')}:${String(hh.getMinutes()).padStart(2, '0')}</text><text class="rs" x="60" y="80" text-anchor="middle" font-size="9">agora</text></svg>`;
+}
 function astroCard(w, p) {
   const now = Date.now(), mp = moonPhase(now), so = solunar(now, p.lat, p.lng);
   const win = (x) => { const live = now >= x.from && now <= x.to, past = now > x.to; return `<span class="sw ${x.kind}${live ? ' live' : ''}${past ? ' past' : ''}">${hm(x.from)}–${hm(x.to)}</span>`; };
@@ -180,10 +205,15 @@ function astroCard(w, p) {
   const live = so.windows.find((x) => now >= x.from && now <= x.to);
   const tr = w.press, arrow = tr ? (tr.dir === 'up' ? '↗' : tr.dir === 'down' ? '↘' : '→') : '';
   const sun = (iso) => (iso ? String(iso).slice(11, 16) : null);
+  const rg = (a) => (a.length ? a.map((x) => hm(x.from)).join(' · ') : '—');
   return `<div class="wx astro"><p class="lb up">Pesca hoje</p>
-    <div class="row" style="gap:12px">${moonSvg(mp.phase, 44)}<span><b>${esc(phaseName(mp.phase))}</b><br><span class="lb">${Math.round(mp.fraction * 100)}% iluminada${so.rise ? ' · nasce ' + hm(so.rise) : ''}${so.set ? ' · põe ' + hm(so.set) : ''}</span></span></div>
-    <div class="row wxm"><span>Amanhecer <b>${esc(sun(w.sunrise) || '—')}</b></span><span>Entardecer <b>${esc(sun(w.sunset) || '—')}</b></span></div>
-    <div class="row wxm"><span>Pressão <b>${tr ? Math.round(tr.now) + ' hPa' : '—'}</b></span><span><b>${tr ? arrow + ' ' + esc(tr.label) : 'sem dados'}</b>${tr ? ' <span class="lb">(' + (tr.delta > 0 ? '+' : '') + tr.delta.toFixed(1).replace('.', ',') + ' em 3 h)</span>' : ''}</span></div>
+    <div class="ring">${ringSvg(now, so, w.sunrise, w.sunset)}<dl>
+      <div><dt><i style="background:#F2C94C"></i>Principais</dt><dd>${rg(maj)}</dd></div>
+      <div><dt><i style="background:#7FB7E6"></i>Menores</dt><dd>${rg(min)}</dd></div>
+      <div class="sep"><dt>Pressão</dt><dd>${tr ? Math.round(tr.now) + ' hPa ' + arrow : '—'}</dd></div>
+      <div><dt>Sol</dt><dd>${esc(sun(w.sunrise) || '—')} – ${esc(sun(w.sunset) || '—')}</dd></div></dl></div>
+    <div class="row" style="gap:12px;margin-top:10px">${moonSvg(mp.phase, 36)}<span><b>${esc(phaseName(mp.phase))}</b><br><span class="lb">${Math.round(mp.fraction * 100)}% iluminada${so.rise ? ' · nasce ' + hm(so.rise) : ''}${so.set ? ' · põe ' + hm(so.set) : ''}</span></span></div>
+    <p class="lb" style="margin-top:6px">${tr ? esc(tr.label) + ' (' + (tr.delta > 0 ? '+' : '') + tr.delta.toFixed(1).replace('.', ',') + ' hPa em 3 h)' : ''}</p>
     <div class="sol"><p class="lb">${live ? (live.kind === 'major' ? 'Agora: janela principal da lua' : 'Agora: janela menor da lua') : 'Janelas da lua hoje'}</p>
       <div class="swl"><span class="lb">Principais</span>${maj.length ? maj.map(win).join('') : '<span class="lb">—</span>'}</div>
       <div class="swl"><span class="lb">Menores</span>${min.length ? min.map(win).join('') : '<span class="lb">—</span>'}</div></div>
@@ -212,13 +242,13 @@ function rankList(rows, metric) {
 async function viewHome() {
   const g = currentGroup();
   main.innerHTML = `<header class="hero"><div class="wrap"><div class="row"><span class="brand">${LOGO_WHITE.replace('width="64" height="64"', 'width="30" height="30"')}<b>TRIBO</b> <small>PESCA</small></span><a href="#/perfil" class="ml" aria-label="Meu perfil">${avatar(S.profile, 42)}</a></div>
-    <h1>${esc(greeting())}, ${esc(pname(S.profile).split(' ')[0])}</h1>
+    <span class="dt">${esc(new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))}</span><h1>${esc(greeting())}, ${esc(pname(S.profile).split(' ')[0])}</h1>
     ${activeGroups().length ? `<label class="gsel"><span class="sr">Grupo selecionado</span><select id="gsel">${activeGroups().map((x) => `<option value="${esc(x.id)}" ${x.id === g?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '<a class="gsel" href="#/grupos">Crie ou entre em um grupo ›</a>'}
     </div><svg class="water" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14 q25 -12 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0" fill="none" stroke="#7FB7E6" stroke-width="2"/><path d="M0 30 q25 -10 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0" fill="none" stroke="#3D86C6" stroke-width="2"/></svg></header>
     <div class="wrap pt">
       ${!navigator.onLine ? '<p class="note">Sem conexão: você pode registrar capturas normalmente, elas serão enviadas depois.</p>' : ''}
       <div id="wx"></div><p class="right sm" style="margin:6px 2px 0"><a href="#/clima">Clima nos seus pontos ›</a></p>
-      <div class="row" style="margin-top:14px"><a class="btn grow" href="#/captura/nova">+ Registrar captura</a><a class="btn sec" href="#/mapa">Mapa</a></div>
+      <div class="row" style="margin-top:14px"><a class="btn sec grow" href="#/mapa">Mapa dos pontos</a></div>
       ${g ? `<a class="card li" style="margin-top:12px" href="#/grupo/${esc(g.id)}"><span class="grow"><b>${esc(g.name)}</b><span class="muted db">Mural, ranking e desafios do grupo</span></span>›</a>` : ''}
       <div class="h2"><h2>Capturas recentes</h2><a href="#/capturas">Ver todas</a></div>
       ${S.pending.length ? `<p class="note">${S.pending.length} ${S.pending.length === 1 ? 'captura aguardando' : 'capturas aguardando'} envio.</p>` : ''}
@@ -228,8 +258,8 @@ async function viewHome() {
   $('#gsel')?.addEventListener('change', (e) => { store.set('tp.group', e.target.value); viewHome().then(() => hydrate(main)); });
   weatherCard($('#wx'));
   try {
-    const [list, w] = await Promise.all([api.myCatches(S.uid, 3), api.weekly()]);
-    $('#recent').innerHTML = list.length ? list.map((c) => catchCard(c)).join('') : empty('Nenhuma captura ainda', 'Registre o primeiro peixe e comece seu histórico.');
+    const [list, w] = await Promise.all([api.myCatches(S.uid, 4), api.weekly()]);
+    $('#recent').innerHTML = list.length ? `<div class="tiles">${list.map(tileCard).join('')}</div>` : empty('Nenhuma captura ainda', 'Registre o primeiro peixe e comece seu histórico.');
     $('#week').innerHTML = [[w.catches ?? 0, 'Capturas'], [w.species ?? 0, 'Espécies'], [w.heaviest_kg ? kg(w.heaviest_kg) : '—', 'Mais pesado'], [w.longest_cm ? cm(w.longest_cm) : '—', 'Maior']].map(([v, l]) => `<span><b>${esc(v)}</b><small>${l}</small></span>`).join('');
     hydrate(main);
   } catch (e) { $('#recent').innerHTML = errBox(friendly(e)); $('#week').innerHTML = ''; }
